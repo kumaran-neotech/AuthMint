@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AuthMint — Proof-of-Authorship & Bounty Escrow</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/6.13.4/ethers.umd.min.js"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen font-sans antialiased">
+  <div class="max-w-4xl mx-auto px-6 py-10">
+    <!-- Header -->
+    <header class="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 pb-6 mb-8">
+      <div>
+        <div class="flex items-center gap-2">
+          <span class="px-2.5 py-0.5 text-xs font-semibold rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
+            Public Goods • ERC-5192 SBT
+          </span>
+          <span class="px-2.5 py-0.5 text-xs font-semibold rounded-full bg-indigo-500/10 text-indigo-400 border border-indigo-500/30">
+            Adaption AI + ElevenLabs
+          </span>
+        </div>
+        <h1 class="text-3xl font-bold tracking-tight mt-2 bg-gradient-to-r from-emerald-400 to-cyan-400 bg-clip-text text-transparent">
+          AuthMint Protocol
+        </h1>
+        <p class="text-slate-400 text-sm mt-1">
+          Autonomous code-diff auditing, live voice authorship verification, and trustless on-chain bounty settlement.
+        </p>
+      </div>
+      <button id="connectBtn" onclick="connectWallet()"
+        class="px-4 py-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-sm transition">
+        Connect MetaMask
+      </button>
+    </header>
+
+    <!-- Main Workflow Card -->
+    <div class="grid gap-6">
+      <!-- Step 1: Submission Inputs -->
+      <section class="bg-slate-900/70 border border-slate-800 rounded-xl p-6">
+        <h2 class="text-lg font-semibold text-slate-100 mb-4">1. Submit Pull Request / Commit for Audit</h2>
+        <div class="grid md:grid-cols-3 gap-4 mb-4">
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Bounty ID</label>
+            <input id="bountyId" type="number" value="1"
+              class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm focus:outline-none focus:border-emerald-400" />
+          </div>
+          <div class="md:col-span-2">
+            <label class="block text-xs text-slate-400 mb-1">Builder EVM Wallet</label>
+            <input id="walletAddr" type="text" value="0x71C7656EC7ab88b098defB751B7401B5f6d8976F"
+              class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm font-mono focus:outline-none focus:border-emerald-400" />
+          </div>
+        </div>
+        <div class="mb-4">
+          <label class="block text-xs text-slate-400 mb-1">GitHub PR / Commit Diff URL (.diff)</label>
+          <input id="diffUrl" type="url"
+            value="https://github.com/kumaran-neotech/AuthMint/commit/3b8f860.diff"
+            class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm font-mono focus:outline-none focus:border-emerald-400" />
+        </div>
+        <button onclick="generateChallenge()"
+          class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-medium text-sm transition">
+          Generate Voice Authorship Challenge
+        </button>
+      </section>
+
+      <!-- Step 2: ElevenLabs Voice Defense -->
+      <section id="challengeBox" class="hidden bg-slate-900/70 border border-indigo-500/30 rounded-xl p-6">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-lg font-semibold text-indigo-300">2. ElevenLabs Voice Technical Defense</h2>
+          <span id="ttsBadge" class="text-xs px-2 py-0.5 rounded bg-slate-800 text-slate-300"></span>
+        </div>
+        <div id="questionsList" class="space-y-2 text-sm text-slate-300 bg-slate-950 p-4 rounded-lg border border-slate-800 mb-4"></div>
+        <audio id="challengeAudio" controls class="hidden w-full mb-4"></audio>
+
+        <div class="flex items-center justify-between mb-1">
+          <label class="text-xs text-slate-400">Spoken Defense Transcript (Use Mic or Type Explanation)</label>
+          <button type="button" onclick="startMic()"
+            class="text-xs px-2.5 py-1 rounded bg-rose-500/20 text-rose-300 border border-rose-500/40 hover:bg-rose-500/30">
+            Record via Mic
+          </button>
+        </div>
+        <textarea id="voiceTranscript" rows="3"
+          placeholder="Explain the functions, state variables, and architectural choices in your diff..."
+          class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm mb-4 focus:outline-none focus:border-emerald-400"></textarea>
+
+        <button onclick="verifyAndSign()"
+          class="px-5 py-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-sm transition">
+          Run Adaption AI Audit & Generate ECDSA Proof
+        </button>
+      </section>
+
+      <!-- Step 3: Cryptographic Attestation Output -->
+      <section id="resultBox" class="hidden bg-slate-900/70 border border-emerald-500/40 rounded-xl p-6">
+        <h2 class="text-lg font-semibold text-emerald-400 mb-3">3. Cryptographic Attestation & SBT Claim Ready</h2>
+        <pre id="resultJson" class="text-xs font-mono bg-slate-950 p-4 rounded-lg border border-slate-800 overflow-x-auto text-emerald-300 mb-4"></pre>
+        <p class="text-xs text-slate-400">
+          Pass <code class="text-slate-200">ai_score</code>, <code class="text-slate-200">voice_verified</code>, <code class="text-slate-200">commit_hash</code>, and <code class="text-slate-200">signature</code> into <code class="text-emerald-400">AuthMintEscrowSBT.claimBountyWithProof()</code> to release escrowed funds and mint your ERC-5192 Soulbound Credential.
+        </p>
+      </section>
+    </div>
+  </div>
+
+  <script>
+    const API_BASE = "http://127.0.0.1:8000";
+
+    async function connectWallet() {
+      if (!window.ethereum) {
+        alert("MetaMask not detected. You can still test with the prefilled EVM address.");
+        return;
+      }
+      const provider = new ethers.BrowserProvider(window.ethereum);
+      const accounts = await provider.send("eth_requestAccounts", []);
+      document.getElementById("walletAddr").value = accounts[0];
+      const btn = document.getElementById("connectBtn");
+      btn.textContent = accounts[0].slice(0, 6) + "..." + accounts[0].slice(-4);
+    }
+
+    async function generateChallenge() {
+      const diffUrl = document.getElementById("diffUrl").value.trim();
+      const res = await fetch(`${API_BASE}/voice/challenge`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ github_pr_diff_url: diffUrl })
+      });
+      const data = await res.json();
+      if (!res.ok) return alert(data.detail || "Failed to generate challenge");
+
+      document.getElementById("challengeBox").classList.remove("hidden");
+      document.getElementById("ttsBadge").textContent = data.tts_mode;
+      document.getElementById("questionsList").innerHTML = data.questions.map(q => `<p>• ${q}</p>`).join("");
+
+      const audioEl = document.getElementById("challengeAudio");
+      if (data.audio_base64_mp3) {
+        audioEl.src = `data:audio/mpeg;base64,${data.audio_base64_mp3}`;
+        audioEl.classList.remove("hidden");
+        audioEl.play();
+      } else {
+        audioEl.classList.add("hidden");
+      }
+    }
+
+    function startMic() {
+      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRec) return alert("Browser SpeechRecognition unavailable—type your defense instead.");
+      const rec = new SpeechRec();
+      rec.lang = "en-US";
+      rec.onresult = (e) => {
+        document.getElementById("voiceTranscript").value = e.results[0][0].transcript;
+      };
+      rec.start();
+    }
+
+    async function verifyAndSign() {
+      const payload = {
+        bounty_id: Number(document.getElementById("bountyId").value),
+        wallet_address: document.getElementById("walletAddr").value.trim(),
+        github_pr_diff_url: document.getElementById("diffUrl").value.trim(),
+        voice_transcript: document.getElementById("voiceTranscript").value.trim()
+      };
+      const res = await fetch(`${API_BASE}/verify-and-sign`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      document.getElementById("resultBox").classList.remove("hidden");
+      document.getElementById("resultJson").textContent = JSON.stringify(data, null, 2);
+    }
+  </script>
+</body>
+</html>

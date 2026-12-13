@@ -88,19 +88,30 @@
         </button>
       </section>
 
-      <!-- Step 3: Cryptographic Attestation Output -->
+      <!-- Step 3: Cryptographic Attestation & On-Chain Settlement -->
       <section id="resultBox" class="hidden bg-slate-900/70 border border-emerald-500/40 rounded-xl p-6">
-        <h2 class="text-lg font-semibold text-emerald-400 mb-3">3. Cryptographic Attestation & SBT Claim Ready</h2>
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+          <h2 class="text-lg font-semibold text-emerald-400">3. Cryptographic Attestation & SBT Claim Ready</h2>
+          <input id="contractAddr" type="text" placeholder="0x... Deployed AuthMintEscrowSBT Address"
+            class="px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs font-mono w-80 focus:outline-none focus:border-emerald-400" />
+        </div>
         <pre id="resultJson" class="text-xs font-mono bg-slate-950 p-4 rounded-lg border border-slate-800 overflow-x-auto text-emerald-300 mb-4"></pre>
-        <p class="text-xs text-slate-400">
-          Pass <code class="text-slate-200">ai_score</code>, <code class="text-slate-200">voice_verified</code>, <code class="text-slate-200">commit_hash</code>, and <code class="text-slate-200">signature</code> into <code class="text-emerald-400">AuthMintEscrowSBT.claimBountyWithProof()</code> to release escrowed funds and mint your ERC-5192 Soulbound Credential.
-        </p>
+        <button onclick="claimOnChain()"
+          class="px-5 py-2.5 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-semibold text-sm transition">
+          Claim Bounty & Mint ERC-5192 SBT On-Chain
+        </button>
+        <p id="txStatus" class="text-xs font-mono text-cyan-300 mt-3"></p>
       </section>
+      
     </div>
   </div>
 
   <script>
     const API_BASE = "http://127.0.0.1:8000";
+    let lastProof = null;
+    const ESCROW_ABI = [
+      "function claimBountyWithProof(uint256 bountyId, uint8 aiScore, bool voiceVerified, bytes32 commitHash, bytes signature) external"
+    ];
 
     async function connectWallet() {
       if (!window.ethereum) {
@@ -162,8 +173,36 @@
         body: JSON.stringify(payload)
       });
       const data = await res.json();
+      lastProof = data;
       document.getElementById("resultBox").classList.remove("hidden");
       document.getElementById("resultJson").textContent = JSON.stringify(data, null, 2);
+    }
+
+    async function claimOnChain() {
+      if (!lastProof || !lastProof.approved) return alert("Generate an approved proof first.");
+      if (!window.ethereum) return alert("MetaMask required for on-chain transaction.");
+      const contractAddress = document.getElementById("contractAddr").value.trim();
+      if (!ethers.isAddress(contractAddress)) return alert("Paste a valid deployed contract address first.");
+
+      const statusEl = document.getElementById("txStatus");
+      statusEl.textContent = "Awaiting MetaMask confirmation...";
+      try {
+        const provider = new ethers.BrowserProvider(window.ethereum);
+        const signer = await provider.getSigner();
+        const contract = new ethers.Contract(contractAddress, ESCROW_ABI, signer);
+        const tx = await contract.claimBountyWithProof(
+          lastProof.bounty_id,
+          lastProof.ai_score,
+          lastProof.voice_verified,
+          lastProof.commit_hash,
+          lastProof.signature
+        );
+        statusEl.textContent = `Transaction submitted: ${tx.hash} — waiting for confirmation...`;
+        await tx.wait();
+        statusEl.textContent = `Confirmed! Bounty settled & ERC-5192 Soulbound Credential minted. Tx: ${tx.hash}`;
+      } catch (err) {
+        statusEl.textContent = `Transaction reverted/rejected: ${err.shortMessage || err.message}`;
+      }
     }
   </script>
 </body>
